@@ -1,62 +1,56 @@
 <?php
-// procregister.php tikrina registracijos reikšmes
-// įvedimo laukų reikšmes issaugo $_SESSION['xxxx_login'], xxxx-name, pass, mail
-// jei randa klaidų jas sužymi $_SESSION['xxxx_error']
-// jei vardas, slaptažodis ir email tinka, įraso naują vartotoja į DB, nukreipia į index.php
-// po klaidų- vel į register.php 
 
-session_start(); 
-// cia sesijos kontrole
-if (!isset($_SESSION['prev']) || ($_SESSION['prev'] != "register"))
-{ header("Location: logout.php");exit;}
+$yraAdministratorius = ($_SESSION['ulevel'] ?? 0) === ADMIN_LEVEL;
+if ($yraAdministratorius ? $uregister === 'self' : ($uregister === 'admin' || !empty($_SESSION['userid']))) {
+    klaidosPuslapis(403, 'Šiai paskyrai registracija negalima.');
+}
 
-  include("include/nustatymai.php");
-  include("include/functions.php");
- 
-  $_SESSION['name_error']="";
-  $_SESSION['pass_error']="";
-  $_SESSION['mail_error']="";
-  $user=strtolower($_POST['user']);
-  $_SESSION['name_login']=$user;
-  $pass=$_POST['pass'];$_SESSION['pass_login']=$pass;
-  $mail=$_POST['email'];$_SESSION['mail_login']=$mail;   
-  $_SESSION['prev'] = "procregister";
+if (!isset($_SESSION['paskyros_token']) ||
+    !hash_equals($_SESSION['paskyros_token'], ivestis($_POST, 'token'))) {
+    klaidosPuslapis(400, 'Neteisinga užklausa.');
+}
 
-        // registracijos formos lauku  kontrole
-        if (checkname($user))
-		{ // vardas  geras,  nuskaityti vartotoja is DB
-      
-		 list($dbuname)=checkdb($user);  //patikrinam DB       
-         if ($dbuname)  {  // jau yra toks vartotojas DB
-		     $_SESSION['name_error']= 
-				 "<font size=\"2\" color=\"#ff0000\">* Tokiu vardu jau yra registruotas vartotojas</font>";
-				 }
-         else {  // gerai, vardas naujas
-			   $_SESSION['name_error']= "";
-		       if (checkpass($pass,substr(hash('sha256',$pass),5,32))  && checkmail($mail)) // antra tikrinimo dalis checkpass bus true
-			{ // viskas tinka sukurti vartotojo irasa DB
-		 $userid=md5(uniqid($user));                          //naudojam toki userid
-		 $pass=substr(hash('sha256',$pass),5,32);     // DB password skirti 32 baitai, paimam is maisos vidurio 
-		 if ($_SESSION['ulevel'] == $user_roles[ADMIN_LEVEL] ) $ulevel=$_POST['role'];  // jei registravo adminas, imam jo nurodyta role
-		 else $ulevel=$user_roles[DEFAULT_LEVEL]; 
+$vardas = strtolower(trim(ivestis($_POST, 'user')));
+$slaptazodis = ivestis($_POST, 'pass');
+$pastas = trim(ivestis($_POST, 'email'));
+$role = $yraAdministratorius ? filter_input(INPUT_POST, 'role', FILTER_VALIDATE_INT) : DEFAULT_LEVEL;
+$klaida = '';
 
-		 $db=mysqli_connect(DB_SERVER, DB_USER, DB_PASS, DB_NAME);
-		 $sql = "INSERT INTO " . TBL_USERS. " (username, password, userid, userlevel, email)
-          VALUES ('$user', '$pass', '$userid','$ulevel', '$mail')";
-		
-		 if (mysqli_query($db, $sql)) 
-		      {$_SESSION['message']="Registracija sėkminga";}
-         else {$_SESSION['message']="DB registracijos klaida:" . $sql . "<br>" . mysqli_error($db);}
-         
-		  // uzregistruotas
-     
-           if ($_SESSION['ulevel'] == $user_roles[ADMIN_LEVEL] )  {header("Location:admin.php");} 
-		   else {header("Location:index.php");}
-				
-		   exit;
-          }
-		}
-		}
-        // griztam taisyti
-         // session_regenerate_id(true);
-          header("Location:register.php");exit;
+if (!checkname($vardas) || $vardas === 'guest') {
+    $klaida = 'Pasirinkite vardą iš lotyniškų raidžių ar skaičių, iki 30 simbolių.';
+} elseif (!checkpass($slaptazodis)) {
+    $klaida = 'Slaptažodį turi sudaryti bent 4 lotyniškos raidės arba skaičiai.';
+} elseif (!checkmail($pastas)) {
+    $klaida = 'Įveskite tinkamą el. pašto adresą (iki 50 simbolių).';
+} elseif (!isset($user_roles[$role])) {
+    $klaida = 'Pasirinkite galiojančią naudotojo rolę.';
+} else {
+    $db = duomenuBaze();
+    $id = bin2hex(random_bytes(16));
+    $maisa = slaptazodzioMaisa($slaptazodis);
+
+    // Vardą patikriname tame pačiame įrašymo sakinyje.
+    $stmt = $db->prepare(
+        'INSERT INTO users (username, password, userid, userlevel, email)
+         SELECT ?, ?, ?, ?, ?
+         FROM (SELECT 1) AS pradinis
+         LEFT JOIN users u ON u.username = ?
+         WHERE u.userid IS NULL'
+    );
+    $stmt->bind_param('sssiss', $vardas, $maisa, $id, $role, $pastas, $vardas);
+    $stmt->execute();
+
+    if ($stmt->affected_rows) {
+        unset($_SESSION['registracijos_forma']);
+        $_SESSION['pranesimas'] = ['success', 'Registracija sėkminga.'];
+        header('Location: ' . ($yraAdministratorius ? '/admin' : '/home'), true, 303);
+        exit;
+    }
+
+    $klaida = 'Šis naudotojo vardas jau užimtas.';
+}
+
+$_SESSION['registracijos_forma'] = ['vardas' => $vardas, 'pastas' => $pastas, 'role' => $role];
+$_SESSION['pranesimas'] = ['danger', $klaida];
+header('Location: /register', true, 303);
+exit;
