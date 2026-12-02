@@ -18,3 +18,22 @@ function atnaujintiSkelbimuGaliojima($db) {
     $stmt->execute();
     $stmt->close();
 }
+
+function lytiesPavadinimas($lytis) {
+    return ['patinas' => 'Patinas', 'patele' => 'Patelė'][$lytis] ?? 'Nežinoma';
+}
+
+function tipoPavadinimas($tipas) {
+    return $tipas === 'dinges' ? 'Dingęs' : 'Rastas';
+}
+
+function rodytiBusena($busena) {
+    [$pavadinimas, $spalva] = match ($busena) {
+        'aktyvus' => ['Aktyvus', 'success'],
+        'pasibaiges' => ['Pasibaigęs', 'warning'],
+        'pasalintas' => ['Pašalintas', 'secondary'],
+        'issprestas' => ['Išspręstas', 'primary'],
+        default => ['Nežinoma', 'secondary'],
+    };
+    echo '<span class="badge text-bg-' . $spalva . '">' . h($pavadinimas) . '</span>';
+}

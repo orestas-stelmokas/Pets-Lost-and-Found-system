@@ -1,38 +1,24 @@
-<?php 
-// login.php - tai prisijungimo forma, index.php puslapio dalis 
-// formos reikšmes tikrins proclogin.php. Esant klaidų pakartotinai rodant formą rodomos klaidos
-// formos laukų reikšmės ir klaidų pranešimai grįžta per sesijos kintamuosius
-// taip pat iš čia išeina priminti slaptažodžio.
-// perėjimas į registraciją rodomas jei nustatyta $uregister kad galima pačiam registruotis
-
-if (!isset($_SESSION)) { header("Location: /logout");exit;}
-$_SESSION['prev'] = "login";
-require_once("include/nustatymai.php");
-?>
-
-		<form action="/login" method="POST" class="login">
-        <center style="font-size:18pt;"><b>Prisijungimas</b></center>
-        <p style="text-align:left;">Vartotojo vardas:<br>
-            <input class ="s1" name="user" type="text" value="<?php echo $_SESSION['name_login'];  ?>"/><br>
-            <?php echo $_SESSION['name_error']; 
-			?>
-        </p>
-        <p style="text-align:left;">Slaptažodis:<br>
-            <input class ="s1" name="pass" type="password" value="<?php echo $_SESSION['pass_login']; ?>"/><br>
-            <?php echo $_SESSION['pass_error']; 
-			?>
-        </p>  
-        <p style="text-align:left;">
-            <input type="submit" name="login" value="Prisijungti"/>   
-            <input type="submit" name="problem" value="Pamiršote slaptažodį?"/>   
-        </p>
-        <p>
- <?php
-			if ($uregister != "admin") { echo "<a href=\"/register\">Registracija</a>";}
-			echo "&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<a href=\"/guest\">Svečias</a>";
-?>
-        </p>     
-    </form>
-	
-
-
+<section class="card h-100" id="prisijungimas">
+    <div class="card-body p-4">
+        <h2 class="h4 mb-3">Prisijungimas</h2>
+        <form action="/login" method="post">
+            <input type="hidden" name="token" value="<?= h($_SESSION['paskyros_token']) ?>">
+            <div class="mb-3">
+                <label for="user" class="form-label">Naudotojo vardas</label>
+                <input class="form-control" id="user" name="user" autocomplete="username" maxlength="30"
+                       value="<?= h($_SESSION['prisijungimo_vardas'] ?? '') ?>" required>
+            </div>
+            <div class="mb-3">
+                <label for="pass" class="form-label">Slaptažodis</label>
+                <input class="form-control" id="pass" name="pass" type="password" autocomplete="current-password" required>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                <button class="btn btn-success" type="submit">Prisijungti</button>
+                <?php if ($uregister !== 'admin'): ?>
+                    <a class="btn btn-outline-success" href="/register">Registruotis</a>
+                <?php endif; ?>
+            </div>
+        </form>
+    </div>
+</section>
+<?php unset($_SESSION['prisijungimo_vardas']); ?>

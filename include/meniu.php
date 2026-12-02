@@ -1,66 +1,38 @@
 <?php
-// meniu.php  rodomas meniu pagal vartotojo rolę
-
-if (!isset($_SESSION)) { header("Location: /logout");exit;}
-require_once("include/nustatymai.php");
-$user=$_SESSION['user'];
-$userlevel=$_SESSION['ulevel'];
-if ($_SESSION['ulevel'] == 0)$role="Svečias";else $role="";
-
-$galiSkelbti = false;
-
-if ($userlevel != 0 && !empty($_SESSION['userid'])) {
-    $dbLeidimai = new mysqli(
-        DB_SERVER, DB_USER, DB_PASS, DB_NAME
-    );
-
-    $stmt = $dbLeidimai->prepare(
-        "SELECT gali_skelbti
-         FROM users
-         WHERE userid = ?
-         AND userlevel IN (4,5,9)
-         LIMIT 1"
-    );
-
-    $userid = (string)$_SESSION['userid'];
-
-    $stmt->bind_param("s", $userid);
-    $stmt->execute();
-    $stmt->bind_result($leidimas);
-
-    if ($stmt->fetch()) {
-        $galiSkelbti = (int)$leidimas === 1;
-    }
-
-    $stmt->close();
-    $dbLeidimai->close();
-}
-
-{foreach($user_roles as $x=>$x_value)
-			      {if ($x_value == $userlevel) $role=$x;}
-} 
-
-     echo "<table width=100% border=\"0\" cellspacing=\"1\" cellpadding=\"3\" class=\"meniu\">";
-        echo "<tr><td>";
-        echo "Prisijungęs vartotojas: <b>".$user."</b>     Rolė: <b>".$role."</b> <br>";
-        echo "</td></tr><tr><td>";
-        if ($userlevel != 0) echo "[<a href=\"useredit.php\">Redaguoti paskyrą</a>] &nbsp;&nbsp;";
-       
-		foreach ($usermenu as $x) {
-            if ($x[2] === "/create-listing" && !$galiSkelbti) {
-                continue;
-            }
-			foreach ($x[1] as $menulevel) {
-				if($menulevel==$userlevel){
-					echo "[<a href=\"".$x[2]."\">".$x[0]."</a>] &nbsp;&nbsp;";
-				}
-			}
-		}
- 
-        //Administratoriaus sąsaja rodoma tik administratoriui
-        if ($userlevel == $user_roles[ADMIN_LEVEL] ) {
-            echo "[<a href=\"/admin\">Administratoriaus sąsaja</a>] &nbsp;&nbsp;";
-        }
-        echo "[<a href=\"/logout\">Atsijungti</a>]";
-      echo "</td></tr></table>";
-?>       
+$meniuRole = $_SESSION['ulevel'] ?? 0;
+$meniuKelias = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+?>
+<nav class="navbar navbar-expand-xl bg-white border-bottom" aria-label="Pagrindinė navigacija">
+    <div class="container py-1">
+        <a class="navbar-brand fw-semibold text-success" href="/home">Gyvūnų paieška</a>
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#pagrindinisMeniu"
+                aria-controls="pagrindinisMeniu" aria-expanded="false" aria-label="Rodyti meniu">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+        <div class="collapse navbar-collapse" id="pagrindinisMeniu">
+            <ul class="navbar-nav me-auto flex-wrap">
+                <?php foreach ($usermenu as [$meniuNuoroda, $meniuTekstas, $meniuRoles]): ?>
+                    <?php if (in_array($meniuRole, $meniuRoles, true) &&
+                        ($meniuNuoroda !== '/create-listing' || !empty($_SESSION['gali_skelbti']))): ?>
+                        <li class="nav-item">
+                            <a class="nav-link<?= $meniuKelias === $meniuNuoroda ? ' active' : '' ?>"
+                               <?= $meniuKelias === $meniuNuoroda ? 'aria-current="page"' : '' ?>
+                               href="<?= h($meniuNuoroda) ?>"><?= h($meniuTekstas) ?></a>
+                        </li>
+                    <?php endif; ?>
+                <?php endforeach; ?>
+            </ul>
+            <div class="d-flex flex-wrap align-items-center gap-2 py-2 py-xl-0">
+                <?php if ($meniuRole): ?>
+                    <a class="btn btn-outline-success btn-sm" href="/profile">Paskyra</a>
+                    <form method="post" action="/logout">
+                        <input type="hidden" name="token" value="<?= h($_SESSION['paskyros_token'] ??= bin2hex(random_bytes(32))) ?>">
+                        <button class="btn btn-outline-secondary btn-sm" type="submit">Atsijungti</button>
+                    </form>
+                <?php else: ?>
+                    <a class="btn btn-outline-success btn-sm" href="/login#prisijungimas">Prisijungti</a>
+                <?php endif; ?>
+            </div>
+        </div>
+    </div>
+</nav>

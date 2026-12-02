@@ -12,3 +12,12 @@ RUN a2enconf pet-security
 # Development: bind mount in compose.yaml shows local PHP changes immediately.
 # The same image also includes project code for use without a bind mount.
 COPY . /var/www/html/
+
+# Bind mount kataloge Apache turi galėti įrašyti naudotojų nuotraukas.
+CMD ["sh", "-ec", "\
+    mkdir -p /var/www/html/uploads; \
+    if ! su -s /bin/sh www-data -c 'test -w /var/www/html/uploads'; then \
+        chown www-data:www-data /var/www/html/uploads; \
+        chmod u+rwx /var/www/html/uploads; \
+    fi; \
+    exec apache2-foreground"]

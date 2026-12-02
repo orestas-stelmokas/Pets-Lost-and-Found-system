@@ -1,89 +1,75 @@
 <?php
-// procadmin.php  kai adminas keičia vartotojų įgaliojimus ir padaro atžymas lentelėje per admin.php
-// ji suformuoja numatytų pakeitimų aiškią lentelę ir prašo patvirtinimo, toliau į procadmindb, kuri įrašys į DB
 
-session_start();
+reikalautiRoles([ADMIN_LEVEL]);
 
-require_once("include/nustatymai.php");
-require_once 'include/functions.php';
-require_once 'include/auth.php';
+if (!isset($_SESSION['leidimu_token']) ||
+    !hash_equals($_SESSION['leidimu_token'], ivestis($_POST, 'leidimu_token'))) {
+    klaidosPuslapis(400, 'Neteisinga užklausa.');
+}
 
-if (
-    empty($_SESSION['user']) ||
-    !isset($_SESSION['ulevel']) ||
-    (int) $_SESSION['ulevel'] !== (int) $user_roles[ADMIN_LEVEL]
-) {
-    header("Location: /home");
+$valdomosRoles = $user_roles + [UZBLOKUOTAS => 'Užblokuotas'];
+$roles = $_POST['roles'] ?? [];
+$salinti = $_POST['salinti'] ?? [];
+if (!is_array($roles) || !is_array($salinti)) {
+    klaidosPuslapis(400, 'Neteisinga užklausa.');
+}
+
+$db = duomenuBaze();
+$rezultatai = $db->query('SELECT userid, username, userlevel FROM users ORDER BY username');
+$pakeitimai = [];
+while ($u = $rezultatai->fetch_assoc()) {
+    $id = $u['userid'];
+    $role = ivestis($roles, $id);
+    $salinamas = isset($salinti[$id]) && $salinti[$id] === '1';
+
+    if ($salinamas || (isset($valdomosRoles[$role]) && (int)$role !== (int)$u['userlevel'])) {
+        $pakeitimai[] = $u + ['nauja_role' => $salinamas ? null : (int)$role];
+    }
+}
+$db->close();
+
+if (!$pakeitimai) {
+    unset($_SESSION['admin_patvirtinimas']);
+    $_SESSION['pranesimas'] = ['info', 'Pakeitimų nėra.'];
+    header('Location: /admin', true, 303);
     exit;
 }
 
-$_SESSION['prev'] = "procadmin";
+$token = bin2hex(random_bytes(32));
+$_SESSION['admin_patvirtinimas'] = ['token' => $token, 'pakeitimai' => $pakeitimai];
 
-$db=mysqli_connect(DB_SERVER, DB_USER, DB_PASS, DB_NAME);
-	$sql = "SELECT username,userlevel,email,timestamp "
-            . "FROM " . TBL_USERS . " ORDER BY userlevel DESC,username";
-	$result = mysqli_query($db, $sql);
-	if (!$result || (mysqli_num_rows($result) < 1))  
-			{echo "Klaida skaitant lentelę users"; exit;}
+$pavadinimas = 'Patvirtinti naudotojų pakeitimus';
+require __DIR__ . '/include/antraste.php';
 ?>
-<html>
-    <head>
-        <meta http-equiv="X-UA-Compatible" content="IE=9; text/html; charset=utf-8">
-        <title>Administratoriaus sąsaja</title>
-        <link href="/include/styles.css" rel="stylesheet" type="text/css" >
-    </head>
-    <body>
-        <table class="center" ><tr><td>
-            <center><img src="/include/top.png"></center>
-			</td></tr><tr><td><center><font size="5">Vartotojų įgaliojimų pakeitimas</font></center></td></tr></table> <br>
-		<form name="vartotojai" action="/admin-save" method="post">
-		<table class="center" style="width:60%; border-width: 2px; border-style: dotted;"><tr><td width="50%" >
-           [<a href="/admin">Atgal</a>]</td>
-			<td width="40%">Patikrinkite ar teisingi pakeitimai</td><td width="10%"> <input type="submit" value="Atlikti"></td></tr></table> <br> 
-		
-    <table class="center" border="1" cellspacing="0" cellpadding="3">
-    <tr><td><b>Vartotojo vardas</b></td><td><b>Buvusi rolė</b></td><td><b>Nauja rolė</b></td></tr>
-<?php
-		$naikpoz=false;   // ar bus naikinamu vartotoju
-        while($row = mysqli_fetch_assoc($result)) 
-	{	 
-	    $level=$row['userlevel']; 
-	  	$user= $row['username'];
-		$nlevel=$_POST['role_'.$user];
-		$naikinti=(isset($_POST['naikinti_'.$user]));
-		if ($naikinti || ($nlevel != $level)) 
-		{ 	$keisti[]=$user;                    // cia isiminti kuriuos keiciam, ka keiciam bus irasyta i $pakeitimai
-      		echo "<tr><td>".$user. "</td><td>";    // rodyti sia eilute patvirtinimui
- 			if ($level == UZBLOKUOTAS) echo "Užblokuotas";
-			else
-				{foreach($user_roles as $x=>$x_value)
-			      {if ($x_value == $level) echo $x;}
-				} 
-			echo "</td><td>";
-      		if ($naikinti)
-			    {      echo "<font color=red>PAŠALINTI</color>";
-				       $pakeitimai[]=-1; // ir isiminti  kad salinam
-				       $naikpoz=true;
-			} else 
-				{      $pakeitimai[]=$nlevel;    // isiminti i kokia role
-				if ($nlevel == UZBLOKUOTAS) echo "UŽBLOKUOTAS";
-				else
-					{foreach($user_roles as $x=>$x_value)
-			      		{if ($x_value == $nlevel) echo $x;}
-        			}
-				}
-				
-				echo "</td></tr>";
-		}
-  }
-  if ($naikpoz) {echo "<br>Dėmesio! Bus šalinami tik įrašai iš lentelės 'users'.<br>";
-  				 echo "Kitose lentelėse gali likti susietų įrašų.";
-				}
-// pakeitimus irasysim i sesija 
-	if (empty($keisti)){header("Location:/home");exit;}  //nieko nekeicia
-		
-   $_SESSION['ka_keisti']=$keisti; $_SESSION['pakeitimai']=$pakeitimai;
-?>
-	  </table>
-    </form>
-  </body></html>
+
+<form action="/admin-save" method="post">
+    <input type="hidden" name="token" value="<?= h($token) ?>">
+    <div class="table-responsive bg-white border rounded">
+        <table class="table align-middle mb-0">
+            <thead class="table-light">
+                <tr><th>Naudotojo vardas</th><th>Dabartinė rolė</th><th>Pakeitimas</th></tr>
+            </thead>
+            <tbody>
+            <?php foreach ($pakeitimai as $u): ?>
+                <tr>
+                    <td><?= h($u['username']) ?></td>
+                    <td><?= h($valdomosRoles[$u['userlevel']] ?? 'Nenustatyta') ?></td>
+                    <td>
+                        <?php if ($u['nauja_role'] === null): ?>
+                            <span class="text-danger">Pašalinti paskyrą</span>
+                        <?php else: ?>
+                            <?= h($valdomosRoles[$u['nauja_role']]) ?>
+                        <?php endif; ?>
+                    </td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+    </div>
+    <div class="d-flex gap-2 mt-3">
+        <button class="btn btn-success" type="submit">Patvirtinti</button>
+        <a class="btn btn-outline-secondary" href="/admin">Atšaukti</a>
+    </div>
+</form>
+
+<?php require __DIR__ . '/include/apacia.php'; ?>

@@ -1,10 +1,14 @@
 <?php
-// logout.php naikina sesija ir cookius
-session_start();
-//echo "sesija:".$_SESSION['prev'];
-setcookie(session_name(), '', 100);
-session_unset();
+
+if (!isset($_SESSION['paskyros_token']) ||
+    !hash_equals($_SESSION['paskyros_token'], ivestis($_POST, 'token'))) {
+    klaidosPuslapis(400, 'Neteisinga užklausa.');
+}
+
+$_SESSION = [];
+$slapukoNustatymai = session_get_cookie_params();
+setcookie(session_name(), '', time() - 3600, $slapukoNustatymai['path'], $slapukoNustatymai['domain'],
+    $slapukoNustatymai['secure'], $slapukoNustatymai['httponly']);
 session_destroy();
-$_SESSION = array();
-header("Location:/home");exit;
-?>
+header('Location: /home', true, 303);
+exit;

@@ -1,224 +1,102 @@
 <?php
-session_start();
-require_once 'include/nustatymai.php';
-require_once 'include/functions.php';
-require_once 'include/auth.php';
 
-if (empty($_SESSION['user']) ||
-    (int)($_SESSION['ulevel'] ?? -1) !== (int)$user_roles[ADMIN_LEVEL]) {
-    header('Location: /home');
-    exit;
-}
+reikalautiRoles([ADMIN_LEVEL]);
+$_SESSION['leidimu_token'] ??= bin2hex(random_bytes(32));
+$db = duomenuBaze();
 
-if (empty($_SESSION['leidimu_token'])) {
-    $_SESSION['leidimu_token'] = bin2hex(random_bytes(32));
-}
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $userid = ivestis($_POST, 'userid');
+    $reiksme = ivestis($_POST, 'gali_skelbti');
 
-// Skelbimų publikavimo leidimo keitimas
-if ($_SERVER['REQUEST_METHOD'] === 'POST' &&
-    isset($_POST['keisti_skelbimo_leidima'])) {
-
-    $token = $_POST['leidimu_token'] ?? '';
-    $userid = $_POST['userid'] ?? '';
-    $reiksme = $_POST['gali_skelbti'] ?? '';
-
-    if (!is_string($token) ||
-        !hash_equals($_SESSION['leidimu_token'], $token) ||
-        !is_string($userid) ||
-        !preg_match('/^[a-f0-9]{32}$/i', $userid) ||
+    if (!hash_equals($_SESSION['leidimu_token'], ivestis($_POST, 'leidimu_token')) ||
+        $userid === '' || strlen($userid) > 32 ||
         !in_array($reiksme, ['0', '1'], true)) {
-
-        http_response_code(400);
-        exit('Neteisinga užklausa.');
+        klaidosPuslapis(400, 'Neteisinga užklausa.');
     }
 
-    $db = new mysqli(DB_SERVER, DB_USER, DB_PASS, DB_NAME);
-
     $stmt = $db->prepare(
-        'UPDATE users
-         SET gali_skelbti = ?
-         WHERE userid = ? AND userlevel IN (4,5,9)'
+        'UPDATE users SET gali_skelbti = ? WHERE userid = ? AND userlevel IN (4, 5, 9)'
     );
-
     $leisti = (int)$reiksme;
-
     $stmt->bind_param('is', $leisti, $userid);
     $stmt->execute();
-    $stmt->close();
-    $db->close();
 
-    $_SESSION['message'] = $leisti
-        ? 'Leidimas skelbti suteiktas.'
-        : 'Leidimas skelbti atšauktas.';
+    $_SESSION['pranesimas'] = $stmt->affected_rows
+        ? ['success', $leisti ? 'Leidimas skelbti suteiktas.' : 'Leidimas skelbti atšauktas.']
+        : ['warning', 'Publikavimo leidimas nepakeistas.'];
 
-    header('Location: /admin');
+    header('Location: /admin', true, 303);
     exit;
 }
 
-$_SESSION['prev'] = 'admin';
-date_default_timezone_set('Europe/Vilnius');
+$naudotojai = $db->query(
+    'SELECT userid, username, userlevel, email, timestamp, gali_skelbti
+     FROM users ORDER BY userlevel DESC, username'
+)->fetch_all(MYSQLI_ASSOC);
+$db->close();
 
-$db = new mysqli(DB_SERVER, DB_USER, DB_PASS, DB_NAME);
-
-$result = $db->query(
-    'SELECT userid, username, userlevel, email,
-            timestamp, gali_skelbti
-     FROM users
-     ORDER BY userlevel DESC, username'
-);
-
-function h($text) {
-    return htmlspecialchars((string)$text, ENT_QUOTES, 'UTF-8');
-}
+$valdomosRoles = $user_roles + [UZBLOKUOTAS => 'Užblokuotas'];
+$pavadinimas = 'Naudotojų valdymas';
+require __DIR__ . '/include/antraste.php';
 ?>
 
-<!DOCTYPE html>
-<html lang="lt">
-<head>
-    <meta charset="UTF-8">
-    <title>Naudotojų valdymas</title>
-    <link href="/include/styles.css" rel="stylesheet">
-</head>
-<body>
+<?php rodytiPranesima(); ?>
 
-    <h1>Gyvūnų paieškos ir radimo sistema</h1>
-    <h2>Naudotojų valdymas</h2>
+<?php if ($uregister !== 'self'): ?>
+    <a class="btn btn-outline-success mb-3" href="/register">Registruoti naudotoją</a>
+<?php endif; ?>
 
-    <p>
-        <a href="/home">Atgal į pradžią</a>
-
-        <?php if ($uregister !== 'self'): ?>
-            | <a href="/register">Registruoti naują naudotoją</a>
-        <?php endif; ?>
-    </p>
-
-    <?php if (!empty($_SESSION['message'])): ?>
-        <p style="color:green">
-            <?= h($_SESSION['message']) ?>
-        </p>
-        <?php $_SESSION['message'] = ''; ?>
-    <?php endif; ?>
-
-    <!-- Rolių keitimui ir šalinimui skirta forma -->
-    <form id="vartotojai"
-          action="/admin-confirm"
-          method="post"></form>
-
-    <table class="center" border="1"
-           cellpadding="8" cellspacing="0">
-
-        <tr>
-            <th>Naudotojo vardas</th>
-            <th>Rolė</th>
-            <th>El. paštas</th>
-            <th>Paskutinis aktyvumas</th>
-            <th>Skelbimų publikavimas</th>
-            <th>Šalinti?</th>
-        </tr>
-
-        <?php while ($u = $result->fetch_assoc()): ?>
-            <?php
-                $user = $u['username'];
-                $level = (int)$u['userlevel'];
-                $leista = (int)$u['gali_skelbti'] === 1;
-            ?>
-
+<form id="vartotojai" action="/admin-confirm" method="post">
+    <input type="hidden" name="leidimu_token" value="<?= h($_SESSION['leidimu_token']) ?>">
+</form>
+<div class="table-responsive bg-white border rounded">
+    <table class="table align-middle mb-0">
+        <thead class="table-light">
+            <tr><th>Naudotojo vardas</th><th>Rolė</th><th>El. paštas</th><th>Paskutinis prisijungimas</th><th>Skelbimų publikavimas</th><th>Šalinti</th></tr>
+        </thead>
+        <tbody>
+        <?php foreach ($naudotojai as $u): ?>
+            <?php $leista = (bool)$u['gali_skelbti']; ?>
             <tr>
-                <td><?= h($user) ?></td>
-
-                <!-- Naudotojo rolė -->
+                <td><?= h($u['username']) ?></td>
                 <td>
-                    <select name="role_<?= h($user) ?>"
-                            form="vartotojai">
-
-                        <?php foreach ($user_roles as $role => $skaicius): ?>
-                            <option value="<?= h($skaicius) ?>"
-                                <?= $level === (int)$skaicius
-                                    ? 'selected' : '' ?>>
-                                <?= h($role) ?>
-                            </option>
+                    <select class="form-select form-select-sm" name="roles[<?= h($u['userid']) ?>]"
+                            form="vartotojai" aria-label="Naudotojo <?= h($u['username']) ?> rolė">
+                        <?php if (!isset($valdomosRoles[$u['userlevel']])): ?>
+                            <option value="" selected>Nenustatyta</option>
+                        <?php endif; ?>
+                        <?php foreach ($valdomosRoles as $kodas => $role): ?>
+                            <option value="<?= $kodas ?>" <?= (int)$u['userlevel'] === $kodas ? 'selected' : '' ?>><?= h($role) ?></option>
                         <?php endforeach; ?>
-
-                        <option value="<?= UZBLOKUOTAS ?>"
-                            <?= $level === (int)UZBLOKUOTAS
-                                ? 'selected' : '' ?>>
-                            Užblokuotas
-                        </option>
                     </select>
                 </td>
-
-                <!-- El. paštas -->
                 <td><?= h($u['email']) ?></td>
-
-                <!-- Paskutinis aktyvumas -->
+                <td class="text-nowrap"><?= h(substr($u['timestamp'], 0, 16)) ?></td>
                 <td>
-                    <?= h(date(
-                        'Y-m-d H:i',
-                        strtotime($u['timestamp'])
-                    )) ?>
-                </td>
-
-                <!-- Skelbimų publikavimo leidimas -->
-                <td>
-                    <?php if (in_array($level, [4,5,9], true)): ?>
-
-                        <?= $leista ? 'Leista' : 'Neleista' ?>
-
-                        <form method="post"
-                              action="/admin"
-                              style="display:inline-block;margin-left:8px">
-
-                            <input type="hidden"
-                                   name="leidimu_token"
-                                   value="<?= h($_SESSION['leidimu_token']) ?>">
-
-                            <input type="hidden"
-                                   name="userid"
-                                   value="<?= h($u['userid']) ?>">
-
-                            <input type="hidden"
-                                   name="gali_skelbti"
-                                   value="<?= $leista ? '0' : '1' ?>">
-
-                            <button type="submit"
-                                    name="keisti_skelbimo_leidima"
-                                    value="1">
-                                <?= $leista ? 'Atšaukti' : 'Suteikti' ?>
-                            </button>
-                        </form>
-
+                    <?php if (isset($user_roles[$u['userlevel']])): ?>
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="badge <?= $leista ? 'text-bg-success' : 'text-bg-secondary' ?>"><?= $leista ? 'Leista' : 'Neleista' ?></span>
+                            <form method="post" action="/admin">
+                                <input type="hidden" name="leidimu_token" value="<?= h($_SESSION['leidimu_token']) ?>">
+                                <input type="hidden" name="userid" value="<?= h($u['userid']) ?>">
+                                <input type="hidden" name="gali_skelbti" value="<?= $leista ? '0' : '1' ?>">
+                                <button class="btn btn-outline-success btn-sm" type="submit"><?= $leista ? 'Atšaukti' : 'Suteikti' ?></button>
+                            </form>
+                        </div>
                     <?php else: ?>
-                        Netaikoma
+                        <span class="text-body-secondary">Netaikoma</span>
                     <?php endif; ?>
                 </td>
-
-                <!-- Naudotojo šalinimas -->
                 <td>
-                    <input type="checkbox"
-                           name="naikinti_<?= h($user) ?>"
-                           form="vartotojai">
+                    <input class="form-check-input" type="checkbox" name="salinti[<?= h($u['userid']) ?>]" value="1"
+                           form="vartotojai" aria-label="Pašalinti naudotoją <?= h($u['username']) ?>">
                 </td>
             </tr>
-
-        <?php endwhile; ?>
-
+        <?php endforeach; ?>
+        </tbody>
     </table>
+</div>
 
-    <p>
-        <button type="submit" form="vartotojai">
-            Vykdyti rolių pakeitimus / šalinimą
-        </button>
-    </p>
+<button class="btn btn-success mt-3" type="submit" form="vartotojai">Peržiūrėti rolių ir paskyrų pakeitimus</button>
 
-    <p>
-        <small>
-            Leidimai skelbti keičiami iš karto.
-            Rolių pakeitimams ir šalinimui naudokite
-            apatinį mygtuką.
-        </small>
-    </p>
-
-</body>
-</html>
-
-<?php $db->close(); ?>
+<?php require __DIR__ . '/include/apacia.php'; ?>

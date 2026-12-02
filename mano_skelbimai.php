@@ -1,174 +1,97 @@
 <?php
 
-session_start();
-require_once 'include/auth.php';
-require_once 'include/nustatymai.php';
-require_once 'include/skelbimai.php';
+reikalautiRoles([4, 5, 9]);
+require_once __DIR__ . '/include/skelbimai.php';
 
-if (empty($_SESSION['userid']) ||
-    !in_array((int)($_SESSION['ulevel'] ?? -1), [4,5,9], true)) {
-    header('Location: /home');
-    exit;
-}
-
-function h($value) {
-    return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
-}
-
-$db = new mysqli(DB_SERVER, DB_USER, DB_PASS, DB_NAME);
-$db->set_charset('utf8mb4');
-
+$db = duomenuBaze();
 atnaujintiSkelbimuGaliojima($db);
+$manoId = $_SESSION['userid'];
+$galiSkelbti = $_SESSION['gali_skelbti'];
+$_SESSION['mano_skelbimu_token'] ??= bin2hex(random_bytes(32));
 
-$manoId = (string)$_SESSION['userid'];
-
-if (empty($_SESSION['mano_skelbimu_token'])) {
-    $_SESSION['mano_skelbimu_token'] = bin2hex(random_bytes(32));
-}
-
-// Skelbimo šalinimas
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-
-    $token = $_POST['token'] ?? '';
-
-    $id = filter_input(
-        INPUT_POST,
-        'skelbimas_id',
-        FILTER_VALIDATE_INT
-    );
-
-    if (!is_string($token) ||
-        !hash_equals($_SESSION['mano_skelbimu_token'], $token) ||
-        !$id || $id < 1) {
-
-        http_response_code(400);
-        exit('Neteisinga užklausa.');
+    $id = filter_input(INPUT_POST, 'skelbimas_id', FILTER_VALIDATE_INT);
+    if ($id < 1 || !hash_equals($_SESSION['mano_skelbimu_token'], ivestis($_POST, 'token'))) {
+        klaidosPuslapis(400, 'Neteisinga užklausa.');
     }
 
     $stmt = $db->prepare(
-        "UPDATE skelbimas
-         SET busena = 'pasalintas'
-         WHERE skelbimas_id = ?
-           AND autorius_id = ?
-           AND busena != 'pasalintas'"
+        "UPDATE skelbimas SET busena = 'pasalintas'
+         WHERE skelbimas_id = ? AND autorius_id = ? AND busena <> 'pasalintas'"
     );
-
     $stmt->bind_param('is', $id, $manoId);
     $stmt->execute();
 
-    $_SESSION['mano_skelbimu_pranesimas'] =
-        $stmt->affected_rows > 0
-        ? 'Skelbimas pašalintas.'
-        : 'Skelbimo pašalinti nepavyko.';
+    $_SESSION['mano_skelbimu_pranesimas'] = $stmt->affected_rows
+        ? ['success', 'Skelbimas pašalintas.']
+        : ['warning', 'Skelbimo pašalinti nepavyko.'];
 
-    $stmt->close();
-
-    header('Location: /my-listings');
+    header('Location: /my-listings', true, 303);
     exit;
 }
 
-// Gauname tik savo skelbimus
 $stmt = $db->prepare(
-    "SELECT *
-     FROM skelbimas
-     WHERE autorius_id = ?
-     ORDER BY sukurtas_at DESC"
+    'SELECT * FROM skelbimas WHERE autorius_id = ? ORDER BY sukurtas_at DESC, skelbimas_id DESC'
 );
-
 $stmt->bind_param('s', $manoId);
 $stmt->execute();
-
 $skelbimai = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
-
 $stmt->close();
 $db->close();
 
+$pavadinimas = 'Mano skelbimai';
+require __DIR__ . '/include/antraste.php';
 ?>
 
-<!DOCTYPE html>
-<html lang="lt">
-<head>
-    <meta charset="UTF-8">
-    <title>Mano skelbimai</title>
-    <link href="/include/styles.css" rel="stylesheet">
-</head>
-<body>
+<?php rodytiPranesima('mano_skelbimu_pranesimas'); ?>
 
-<h1>Mano skelbimai</h1>
-
-<?php include 'include/meniu.php'; ?>
-
-<?php if (!empty($_SESSION['mano_skelbimu_pranesimas'])): ?>
-    <p><?= h($_SESSION['mano_skelbimu_pranesimas']) ?></p>
-    <?php unset($_SESSION['mano_skelbimu_pranesimas']); ?>
+<?php if ($galiSkelbti): ?>
+    <a class="btn btn-success mb-3" href="/create-listing">Sukurti skelbimą</a>
 <?php endif; ?>
 
-<?php if (empty($skelbimai)): ?>
-
-    <p>Jūs dar neturite skelbimų.</p>
-
+<?php if (!$skelbimai): ?>
+    <div class="alert alert-light border">Jūs dar neturite skelbimų.</div>
 <?php else: ?>
-
-    <table class="center" border="1" cellpadding="8">
-
-        <tr>
-            <th>Pavadinimas</th>
-            <th>Tipas</th>
-            <th>Rūšis</th>
-            <th>Vieta</th>
-            <th>Būsena</th>
-            <th>Galioja iki</th>
-            <th>Veiksmai</th>
-        </tr>
-
-        <?php foreach ($skelbimai as $s): ?>
-
-            <tr>
-                <td><?= h($s['pavadinimas']) ?></td>
-                <td><?= h($s['tipas']) ?></td>
-                <td><?= h($s['rusis']) ?></td>
-                <td><?= h($s['vieta']) ?></td>
-                <td><?= h($s['busena']) ?></td>
-                <td><?= h($s['galioja_iki'] ?? 'Neribotai') ?></td>
-
-                <td>
-                    <?php if ($s['busena'] !== 'pasalintas'): ?>
-                        <?php if ($galiSkelbti &&
-                            in_array($s['busena'], ['aktyvus', 'pasibaiges'], true)): ?>
-
-                            <a href="/create-listing?id=<?= (int)$s['skelbimas_id'] ?>">
-                                Redaguoti
-                            </a>
-
+    <div class="table-responsive bg-white border rounded">
+        <table class="table align-middle mb-0">
+            <thead class="table-light">
+                <tr><th>Pavadinimas</th><th>Tipas</th><th>Rūšis</th><th>Vieta</th><th>Būsena</th><th>Galioja iki</th><th>Veiksmai</th></tr>
+            </thead>
+            <tbody>
+            <?php foreach ($skelbimai as $s): ?>
+                <tr>
+                    <td>
+                        <?php if ($s['busena'] === 'aktyvus'): ?>
+                            <a href="/animals?id=<?= (int)$s['skelbimas_id'] ?>"><?= h($s['pavadinimas']) ?></a>
+                        <?php else: ?>
+                            <?= h($s['pavadinimas']) ?>
                         <?php endif; ?>
-                        <form method="post">
-
-                            <input type="hidden"
-                                   name="token"
-                                   value="<?= h($_SESSION['mano_skelbimu_token']) ?>">
-
-                            <input type="hidden"
-                                   name="skelbimas_id"
-                                   value="<?= (int)$s['skelbimas_id'] ?>">
-
-                            <button type="submit"
-                                onclick="return confirm('Ar tikrai pašalinti skelbimą?')">
-                                Pašalinti
-                            </button>
-
-                        </form>
-
-                    <?php else: ?>
-                        —
-                    <?php endif; ?>
-                </td>
-            </tr>
-
-        <?php endforeach; ?>
-
-    </table>
-
+                    </td>
+                    <td><?= h(tipoPavadinimas($s['tipas'])) ?></td>
+                    <td><?= h($s['rusis']) ?></td>
+                    <td><?= h($s['vieta']) ?></td>
+                    <td><?php rodytiBusena($s['busena']); ?></td>
+                    <td><?= h($s['galioja_iki'] ?? 'Neribotai') ?></td>
+                    <td>
+                        <?php if ($s['busena'] !== 'pasalintas'): ?>
+                            <div class="d-flex flex-wrap gap-2">
+                                <?php if ($galiSkelbti && in_array($s['busena'], ['aktyvus', 'pasibaiges'], true)): ?>
+                                    <a class="btn btn-outline-success btn-sm" href="/create-listing?id=<?= (int)$s['skelbimas_id'] ?>">Redaguoti</a>
+                                <?php endif; ?>
+                                <form method="post" action="/my-listings">
+                                    <input type="hidden" name="token" value="<?= h($_SESSION['mano_skelbimu_token']) ?>">
+                                    <input type="hidden" name="skelbimas_id" value="<?= (int)$s['skelbimas_id'] ?>">
+                                    <button class="btn btn-outline-danger btn-sm" type="submit"
+                                            onclick="return confirm('Ar tikrai pašalinti skelbimą?')">Pašalinti</button>
+                                </form>
+                            </div>
+                        <?php endif; ?>
+                    </td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+    </div>
 <?php endif; ?>
 
-</body>
-</html>
+<?php require __DIR__ . '/include/apacia.php'; ?>

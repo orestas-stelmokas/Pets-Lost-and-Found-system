@@ -1,59 +1,57 @@
 <?php
-// procuseredit.php tikrina paskyros keitimo reikšmes
-// įvestas reikšmes išsaugo $_SESSION['xxxx_login']
-// jei randa klaidų jas sužymi $_SESSION['xxxx_error']
-// jei naujas slaptažodis ir email tinka, pataiso DB, nukreipia į index.php prisijungimui iš naujo
-// po klaidų- vel i useredit.php 
 
-session_start(); 
-// cia sesijos kontrole
-//if (!isset($_SESSION['prev']) || ($_SESSION['prev'] != "useredit"))
-//{ header("Location: logout.php");exit;}
+reikalautiRoles([4, 5, 9]);
 
-require_once("include/nustatymai.php");
-require_once("include/functions.php");
-require_once("include/auth.php"); 
-
-if (empty($_SESSION['userid']) ||
-    !in_array((int)($_SESSION['ulevel'] ?? -1), [4,5,9], true)) {
-    header('Location: /home');
-    exit;
+if (!isset($_SESSION['paskyros_token']) ||
+    !hash_equals($_SESSION['paskyros_token'], ivestis($_POST, 'token'))) {
+    klaidosPuslapis(400, 'Neteisinga užklausa.');
 }
-  $_SESSION['prev'] = "procuseredit";
-  $_SESSION['pass_error']="";
-  $_SESSION['mail_error']="";
-  $_SESSION['passn_error']="";
-  $user=$_SESSION['user'];
-  $pass=$_POST['pass'];$_SESSION['pass_login']=$pass;    //senas
-  $passn=$_POST['passn'];$_SESSION['passn_login']=$passn;   //naujas
-  $mail=$_POST['email']; $_SESSION['mail_login']=$mail; 
 
-  list(,$dbpass)=checkdb($user); //paimam slaptazodzio maisa is DB
-	   if (!$dbpass)
-	   { echo " DB klaida nuskaitant slaptazodi vartotojui ".$user;
-		               exit;}
+$dabartinis = ivestis($_POST, 'pass');
+$naujas = ivestis($_POST, 'passn');
+$pastas = trim(ivestis($_POST, 'email'));
+$id = $_SESSION['userid'];
 
-  if (checkpass($pass,$dbpass))  // senas slaptazodis ivestas geras  
-    {$ar_pasnn=checkpass($passn,substr(hash('sha256',$passn),5,32)); // ar geras naujas
-	 $ar_mail=checkmail($mail);                        // ar geras epasto laukas
-	 if ( $ar_pasnn && $ar_mail)  // lauku reiksmes geros
-      { if ($pass != $passn || $mail != $_SESSION['umail'])   // vartotojas kazka keicia
-	            {$dbpass=substr(hash('sha256',$passn),5,32);
-                 $db=mysqli_connect(DB_SERVER, DB_USER, DB_PASS, DB_NAME);
-                 $sql = "UPDATE ". TBL_USERS." SET password='$dbpass' ,  email='$mail'   WHERE  username='$user'";
-				         if (!mysqli_query($db, $sql)) {
-                   echo " DB klaida keiciant slaptazodi ir epasto adresa: " . $sql . "<br>" . mysqli_error($db);
-		               exit;}
-		            $_SESSION['message']="Paskyra pakeista";
-				} else {$_SESSION['message']="Nieko nekeitėt, paskyra nepakeista";}
-                $_SESSION['user']="";
-            //    session_regenerate_id(true);
-      header("Location:/home");exit;
-	  }  // yra kazkokiu klaidu, jos liecia ne galiojanti, o nauja slaptazodi, perrasom
-           {$_SESSION['passn_error']=$_SESSION['pass_error'];$_SESSION['pass_error']="";} 
-	// jei neteisingas galiojantis, nieko daugiau netikrinom 
-    }  
-   // taisyti
-   $_SESSION['message']="Yra klaidų";
-  // session_regenerate_id(true);
-   header("Location:/profile");exit;
+$db = duomenuBaze();
+$stmt = $db->prepare('SELECT password, email FROM users WHERE userid = ?');
+$stmt->bind_param('s', $id);
+$stmt->execute();
+$naudotojas = $stmt->get_result()->fetch_assoc();
+$stmt->close();
+
+if (!$naudotojas || $naudotojas['password'] !== slaptazodzioMaisa($dabartinis)) {
+    $klaida = 'Dabartinis slaptažodis neteisingas.';
+} elseif ($naujas !== '' && !checkpass($naujas)) {
+    $klaida = 'Slaptažodį turi sudaryti bent 4 lotyniškos raidės arba skaičiai.';
+} elseif (!checkmail($pastas)) {
+    $klaida = 'Įveskite tinkamą el. pašto adresą (iki 50 simbolių).';
+} else {
+    $senaMaisa = $naudotojas['password'];
+    $maisa = $naujas === '' ? $senaMaisa : slaptazodzioMaisa($naujas);
+
+    if ($maisa === $senaMaisa && $pastas === $naudotojas['email']) {
+        $_SESSION['pranesimas'] = ['info', 'Paskyros duomenys nepasikeitė.'];
+        header('Location: /profile', true, 303);
+        exit;
+    }
+
+    $stmt = $db->prepare(
+        'UPDATE users SET password = ?, email = ? WHERE userid = ? AND password = ? AND userlevel IN (4, 5, 9)'
+    );
+    $stmt->bind_param('ssss', $maisa, $pastas, $id, $senaMaisa);
+    $stmt->execute();
+
+    if ($stmt->affected_rows) {
+        $_SESSION = ['pranesimas' => ['success', 'Paskyra atnaujinta. Prisijunkite iš naujo.']];
+        session_regenerate_id(true);
+        header('Location: /home', true, 303);
+        exit;
+    }
+
+    $klaida = 'Paskyros duomenys pasikeitė. Bandykite dar kartą.';
+}
+
+$_SESSION['paskyros_formos_pastas'] = $pastas;
+$_SESSION['pranesimas'] = ['danger', $klaida];
+header('Location: /profile', true, 303);
+exit;

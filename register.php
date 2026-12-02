@@ -1,70 +1,52 @@
 <?php
-// register.php registracijos forma
-// jei pats registruojasi rolė = DEFAULT_LEVEL, jei registruoja ADMIN_LEVEL vartotojas, rolę parenka
-// Kaip atsiranda vartotojas: nustatymuose $uregister=
-//                                         self - pats registruojasi, admin - tik ADMIN_LEVEL, both - abu atvejai galimi
-// formos laukus tikrins procregister.php
 
-session_start();
-if (empty($_SESSION['prev'])) { header("Location: /logout");exit;} // registracija galima kai nera userio arba adminas
-// kitaip kai sesija expirinasi blogai, laikykim, kad prev vistik visada nustatoma
-require_once("include/nustatymai.php");
-require_once("include/functions.php");
-require_once("include/auth.php");
-if ($_SESSION['prev'] != "procregister")  inisession("part");  // pradinis bandymas registruoti
+$yraAdministratorius = ($_SESSION['ulevel'] ?? 0) === ADMIN_LEVEL;
+if ($yraAdministratorius ? $uregister === 'self' : ($uregister === 'admin' || !empty($_SESSION['userid']))) {
+    klaidosPuslapis(403, 'Šiai paskyrai registracija negalima.');
+}
 
-$_SESSION['prev']="register";
+$_SESSION['paskyros_token'] ??= bin2hex(random_bytes(32));
+$forma = $_SESSION['registracijos_forma'] ?? [];
+unset($_SESSION['registracijos_forma']);
+
+$pavadinimas = $yraAdministratorius ? 'Registruoti naudotoją' : 'Registracija';
+require __DIR__ . '/include/antraste.php';
 ?>
-    <html>
-        <head>  
-            <meta http-equiv="X-UA-Compatible" content="IE=9; text/html; charset=utf-8"> 
-            <title>Registracija</title>
-            <link href="/include/styles.css" rel="stylesheet" type="text/css" >
-        </head>
-        <body>   
-                    <table class="center"><tr><td><img src="/include/top.png"></td></tr><tr><td>
-                        <table style="border-width: 2px; border-style: dotted;"><tr><td>
-                           Atgal į [<a href="/home">Pradžia</a>]</td></tr>
-				    </table>   
-								<div align="center">
-                    			<table> <tr><td>
-                                    <form action="/register" method="POST" class="login">
-                                                <center style="font-size:18pt;"><b>Registracija</b></center>
-										
-									<p style="text-align:left;">Vartotojo vardas:<br>
-            						<input class ="s1" name="user" type="text" value="<?php echo $_SESSION['name_login'];  ?>"><br>
-           							<?php echo $_SESSION['name_error']; ?>
-        							</p>
-       								<p style="text-align:left;">Slaptažodis:<br>
-          							<input class ="s1" name="pass" type="password" value="<?php echo $_SESSION['pass_login']; ?>"><br>
-            						<?php echo $_SESSION['pass_error']; ?>
-        							</p>  
-									<p style="text-align:left;">E-paštas:<br>
-                                    <input class ="s1" name="email" type="text" value="<?php echo $_SESSION['mail_login']; ?>"><br>
-									<?php echo $_SESSION['mail_error']; ?>
-                                    </p>  
-									<?php
-										 if ($_SESSION['ulevel'] == $user_roles[ADMIN_LEVEL] )
-										{echo "<p style=\"text-align:left;\">Rolė<br>";
-										 echo "<select name=\"role\">";
-   									   	 foreach($user_roles as $x=>$x_value)
-  											{echo "<option ";
-        	 									if ($x == DEFAULT_LEVEL) echo "selected ";
-             									echo "value=\"".$x_value."\" ";
-         	 									echo ">".$x."</option></p>";
-											}
-										}
-									?>
-                      	
-                                    <p style="text-align:left;">
-                                    <input type="submit" value="Registruoti">
-                                    </p>
-                                    </form>
-                                    </td></tr>
-			                    </table>
-                             </div>
-                </td></tr>
-                </table>           
-        </body>
-    </html>
-   
+
+<div class="row">
+    <div class="col-md-8 col-lg-6">
+        <?php rodytiPranesima(); ?>
+        <form class="card card-body p-4" action="/register" method="post">
+            <input type="hidden" name="token" value="<?= h($_SESSION['paskyros_token']) ?>">
+            <div class="mb-3">
+                <label for="user" class="form-label">Naudotojo vardas</label>
+                <input class="form-control" id="user" name="user" autocomplete="username" maxlength="30"
+                       value="<?= h($forma['vardas'] ?? '') ?>" required>
+                <div class="form-text">Lotyniškos raidės ir skaičiai.</div>
+            </div>
+            <div class="mb-3">
+                <label for="pass" class="form-label">Slaptažodis</label>
+                <input class="form-control" id="pass" name="pass" type="password" minlength="4" autocomplete="new-password" required>
+                <div class="form-text">Bent 4 lotyniškos raidės arba skaičiai.</div>
+            </div>
+            <div class="mb-3">
+                <label for="email" class="form-label">El. paštas</label>
+                <input class="form-control" id="email" name="email" type="email" autocomplete="email" maxlength="50"
+                       value="<?= h($forma['pastas'] ?? '') ?>" required>
+            </div>
+            <?php if ($yraAdministratorius): ?>
+                <div class="mb-3">
+                    <label class="form-label" for="role">Rolė</label>
+                    <select class="form-select" id="role" name="role">
+                        <?php foreach ($user_roles as $kodas => $role): ?>
+                            <option value="<?= $kodas ?>" <?= $kodas === ($forma['role'] ?? DEFAULT_LEVEL) ? 'selected' : '' ?>><?= h($role) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+            <?php endif; ?>
+            <div><button class="btn btn-success" type="submit">Registruoti</button></div>
+        </form>
+    </div>
+</div>
+
+<?php require __DIR__ . '/include/apacia.php'; ?>
