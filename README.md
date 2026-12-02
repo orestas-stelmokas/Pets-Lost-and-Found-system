@@ -55,16 +55,3 @@ WHERE username = 'Administratorius' AND userlevel = 9;
 ```
 
 Prisijungę atverkite **Naudotojų valdymas** ir suteikite publikavimo leidimą demonstracijai naudojamoms paskyroms.
-
-## Esamos duomenų bazės migracija
-
-Pirmiausia padarykite duomenų bazės atsarginę kopiją per phpMyAdmin (**Eksportuoti**). Paleiskite MySQL su esama `.env` konfigūracija ir pritaikykite migraciją.
-
-```bash
-docker compose up -d --wait mysql
-docker compose exec -T mysql sh -c 'exec mysql --default-character-set=utf8mb4 -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE"' \
-  < migrations/001_skelbimu_sutapimai.sql
-docker compose up -d --build
-```
-
-Tą patį failą galite importuoti per phpMyAdmin, pasirinkę esamą projekto duomenų bazę. Migracija sukuria `skelbimu_sutapimas` lentelę. Ją galima paleisti pakartotinai. Išsaugokite esamą `db_data` tomą bei `uploads/` katalogą.
