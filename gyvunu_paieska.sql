@@ -95,7 +95,7 @@ CREATE TABLE `skelbimas` (
   PRIMARY KEY (`skelbimas_id`),
   KEY `idx_autorius` (`autorius_id`),
   KEY `idx_busena` (`busena`)
-) ENGINE=InnoDB AUTO_INCREMENT=10 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=20 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -105,6 +105,17 @@ CREATE TABLE `skelbimas` (
 LOCK TABLES `skelbimas` WRITE;
 /*!40000 ALTER TABLE `skelbimas` DISABLE KEYS */;
 INSERT INTO `skelbimas` VALUES (1,'de2cde3560412df8be3d2773e9f1a8b3','dinges','Dingo reksas','suo','patinas',16,'Kaunas, Dainavos rajonas','Dingo reksiukas, vokieciu aviganis','2026-11-25','pasibaiges','2026-11-04 21:19:10'),(3,'de2cde3560412df8be3d2773e9f1a8b3','rastas','Radau vokieciu avigani','suo','patinas',NULL,'Kaunas centras','priglaudziau 060394250',NULL,'aktyvus','2026-11-04 21:53:07'),(5,'a2fe399900de341c39c632244eaf8483','dinges','asda','asd','patinas',1,'asd','asd',NULL,'pasalintas','2026-11-04 22:17:05'),(6,'a2fe399900de341c39c632244eaf8483','dinges','dingo rikis','sinsila','patinas',24,'Vilnius','dingo sinsila',NULL,'pasalintas','2026-11-26 09:56:16'),(7,'a2fe399900de341c39c632244eaf8483','dinges','asda','asd','patinas',NULL,'Kaunas','asdasd',NULL,'aktyvus','2026-11-26 09:58:10'),(8,'3d0804cef5e0044685470a3f2ab36ffb','dinges','Dingo šuo Reksas','Šuo','patinas',24,'Kaunas','Dingo juodas šuo',NULL,'aktyvus','2026-12-02 21:48:01'),(9,'de2cde3560412df8be3d2773e9f1a8b3','rastas','Rastas šuo','šuo','patinas',24,'Kaunas','Rastas juodas šuo',NULL,'aktyvus','2026-12-02 21:48:34');
+INSERT INTO `skelbimas` (`skelbimas_id`, `autorius_id`, `tipas`, `pavadinimas`, `rusis`, `lytis`, `amzius_men`, `vieta`, `aprasymas`, `galioja_iki`, `busena`) VALUES
+(10, '3d0804cef5e0044685470a3f2ab36ffb', 'dinges', 'Dingo katė Luna', 'Katė', 'patele', 36, 'Kaunas, Žaliakalnis', 'Pilka trumpaplaukė katė su balta dėme ant krūtinės. Dingo netoli namų.', NULL, 'aktyvus'),
+(11, 'de2cde3560412df8be3d2773e9f1a8b3', 'rastas', 'Rasta pilka katė', 'katė', 'patele', 36, 'Kaunas, Žaliakalnis', 'Rasta pilka katė su balta dėme ant krūtinės. Šiuo metu saugiai priglausta.', NULL, 'aktyvus'),
+(12, 'de2cde3560412df8be3d2773e9f1a8b3', 'dinges', 'Dingo taksas Bruno', 'Šuo', 'patinas', 48, 'Vilnius, Antakalnis', 'Rudas taksas su mėlynu antkakliu. Paspruko pasivaikščiojimo metu.', NULL, 'aktyvus'),
+(13, '3d0804cef5e0044685470a3f2ab36ffb', 'rastas', 'Rastas rudas taksas', 'šuo', 'patinas', 48, 'Vilnius, Antakalnis', 'Prie parko rastas draugiškas rudas taksas su mėlynu antkakliu.', NULL, 'aktyvus'),
+(14, '3d0804cef5e0044685470a3f2ab36ffb', 'dinges', 'Dingo triušis Pūkas', 'Triušis', 'patinas', 12, 'Klaipėda, Tauralaukis', 'Baltas triušis su juodomis ausimis. Dingo iš aptverto kiemo.', NULL, 'aktyvus'),
+(15, 'de2cde3560412df8be3d2773e9f1a8b3', 'rastas', 'Rastas baltas triušis', 'triušis', 'patinas', 12, 'Klaipėda, Tauralaukis', 'Prie gyvenamųjų namų rastas baltas triušis juodomis ausimis.', NULL, 'aktyvus'),
+(16, 'de2cde3560412df8be3d2773e9f1a8b3', 'dinges', 'Dingo papūga Kivi', 'Papūga', 'patele', 18, 'Šiauliai, Centras', 'Žalia banguotoji papūga su geltona galva. Išskrido pro langą.', NULL, 'aktyvus'),
+(17, '3d0804cef5e0044685470a3f2ab36ffb', 'rastas', 'Rasta žalia papūga', 'Papūga', 'nezinoma', NULL, 'Šiauliai, Centras', 'Balkone rasta žalia papūga. Lytis ir amžius nežinomi.', NULL, 'aktyvus'),
+(18, '3d0804cef5e0044685470a3f2ab36ffb', 'dinges', 'Dingo katinas Mikas', 'Katė', 'patinas', 60, 'Panevėžys, Rožynas', 'Oranžinis ilgaplaukis katinas. Dingo vakare netoli namų.', NULL, 'aktyvus'),
+(19, 'de2cde3560412df8be3d2773e9f1a8b3', 'rastas', 'Rastas oranžinis katinas', 'Katė', 'patinas', 24, 'Panevėžys, Rožynas', 'Rastas oranžinis katinas, apytikslis amžius dveji metai.', NULL, 'aktyvus');
 /*!40000 ALTER TABLE `skelbimas` ENABLE KEYS */;
 UNLOCK TABLES;
 
